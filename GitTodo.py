@@ -62,15 +62,19 @@ class GitTodoFindCommand(sublime_plugin.TextCommand):
 		GitTodoFindCommand.process_project(directory, config[3])
 
 	def process_project(project_dir, project):
-		dir_path = os.path.dirname(project_dir + project + '\\')
+		# 2026-12-31 Joy Ziteng https://github.com/sheriff91/GitTodo
+		# The path was built with a hardcoded backslash on every platform, so on
+		# Linux and macOS the whole tree walk received one giant directory name.
+		dir_path = os.path.join(project_dir, project)
 		myfiles = GitTodoFindCommand.get_filepaths(dir_path)
 		all_todos = [] # Array to store all todos from all files.
 		# Loop through each file within the project.
 		for nthfile in myfiles:
 			todo_array = [] # Array to store all the todo's per file
-			start = nthfile.rfind('\\') + 1
-			end = len(nthfile)
-			filename = nthfile[start:end]
+			# 2026-12-31 Joy Ziteng https://github.com/sheriff91/GitTodo
+			# os.path.basename instead of rfind('\\') — the backslash does not
+			# exist as a separator on Linux and macOS.
+			filename = os.path.basename(nthfile)
 
 			file = open(nthfile) # Open the nth file.
 			for num, line in enumerate(file, 1): # Read each line in the file.
@@ -166,7 +170,9 @@ class GitTodoFindCommand(sublime_plugin.TextCommand):
 
 	def store_local_todos(repo, todo_array, project_dir):
 		# Store todo's locally in the root project dir.
-		write_path = project_dir + '\\gitTodo.txt'
+		# 2026-12-31 Joy Ziteng https://github.com/sheriff91/GitTodo
+		# os.path.join instead of a hardcoded backslash (see process_project).
+		write_path = os.path.join(project_dir, 'gitTodo.txt')
 		try:
 			mode = 'a' if os.path.exists(write_path) else 'w'
 			with open(write_path, mode) as file:
@@ -203,7 +209,16 @@ class GitTodoFindCommand(sublime_plugin.TextCommand):
 
 		# Create an authenticated session to create the issue
 		session = requests.Session()
-		session.auth = (USER_NAME, USER_PASSWORD)
+		# 2026-12-31 Joy Ziteng https://github.com/sheriff91/GitTodo
+		# The token field existed in the settings but was never read, and GitHub
+		# no longer grants write access to the API with a password: a POST with
+		# password auth answers 404 while the same POST with a token answers 201
+		# (verified 2026-12-31 against api.github.com). Prefer the token when one
+		# is configured, and fall back to the password for old setups.
+		if USER_TOKEN:
+			session.headers['Authorization'] = 'Bearer ' + USER_TOKEN
+		else:
+			session.auth = (USER_NAME, USER_PASSWORD)
 		return session
 
 	def create_issue(username, repo, session, todo):
